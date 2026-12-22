@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  Netcatty 端口转发分组插件：将多条端口转发规则编为分组，按组一键批量开启或停止，支持逆序关停与并发控制。</b>
+  Netcatty 端口转发分组插件：将多条端口转发规则编为分组，按组一键批量开启或停止，支持逆序关停与并发控制。</p>
 </p>
 
 ## 功能
@@ -43,14 +43,14 @@ npm run typecheck
 npm test
 npm run build         # 输出 dist/index.js
 npm run validate      # 暂存到干净目录后运行官方清单校验
-npm run pack          # 输出 dist/com.txpoi.tunnel-squads-0.1.4.ncpkg
+npm run pack          # 输出 dist/com.txpoi.tunnel-squads-0.1.5.ncpkg
 ```
 
 `vendor/` 由 `prepare:sdk` 生成并已被 git 忽略；`pack` 只会把清单、`dist/index.js`、图标、README 和 LICENSE 装入安装包。
 
 ## 安装
 
-在 Netcatty 中打开 Settings → Plugins → Browse → Import `.ncpkg`，导入 `dist/com.txpoi.tunnel-squads-0.1.4.ncpkg` 后启用插件。插件声明了 `portForward.read`、`portForward.manage`、`ui.interact`、`storage` 等权限，按需授予。
+在 Netcatty 中打开 Settings → Plugins → Browse → Import `.ncpkg`，导入 `dist/com.txpoi.tunnel-squads-0.1.5.ncpkg` 后启用插件。插件必需权限为 `views`、`commands`、`menus`、`settings.read`、`storage`、`portForward.read`、`portForward.manage`；`ui.interact` 为可选权限，用于停止确认与命令面板分组选择。
 
 ## 目录
 

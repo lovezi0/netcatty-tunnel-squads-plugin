@@ -29,6 +29,7 @@ interface HarnessOptions {
   startImpl?: (ruleId: string) => void | Promise<void>;
   stopImpl?: (ruleId: string) => void | Promise<void>;
   confirmImpl?: () => boolean | Promise<boolean>;
+  features?: string[];
 }
 
 function makeGroup(id: string, name: string, ruleIds: string[], order = 0): TunnelGroup {
@@ -128,9 +129,15 @@ function createBatchHarness(options: HarnessOptions = {}) {
     openExternalUrl: vi.fn(async () => false),
   };
 
+  const logger = {
+    debug: vi.fn(),
+    info: vi.fn(),
+    warn: vi.fn(),
+    error: vi.fn(),
+  };
   const context = {
     pluginId: PLUGIN_ID,
-    enabledFeatures: new Set([
+    enabledFeatures: new Set(options.features ?? [
       "views.vault-pages",
       "views.host-drawn",
       "vault.port-forwarding",
@@ -142,7 +149,7 @@ function createBatchHarness(options: HarnessOptions = {}) {
     settings,
     ui,
     portForward,
-    logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+    logger,
   } as unknown as PluginContext;
 
   return {
@@ -152,6 +159,7 @@ function createBatchHarness(options: HarnessOptions = {}) {
     settings,
     ui,
     confirm,
+    logger,
     readState: () => stored.get(STATE_KEY) as GroupsStorageState | undefined,
     readLastRun: () => stored.get(LAST_RUN_KEY) as GroupBatchRunSummary | undefined,
     setRuleStatus(ruleId: string, status: PortForwardRuleSummary["status"]) {
@@ -375,6 +383,43 @@ describe("批量执行", () => {
     expect(stopped?.status).toBe("SUCCEEDED");
     expect(ui.confirm).toHaveBeenCalledTimes(2);
     expect(order).toEqual(["pf_a"]);
+  });
+
+  it("宿主不提供 host.interactions 时 stop 跳过确认直接执行", async () => {
+    const { engine, portForward, ui } = createBatchHarness({
+      features: [
+        "views.vault-pages",
+        "views.host-drawn",
+        "vault.port-forwarding",
+        "commands.interactive",
+        "metadata.brand-icon",
+      ],
+      settings: { ".concurrency": 1 },
+      initialState: makeState([makeGroup("grp_no_ui", "无交互组", ["pf_a"])]),
+      hostRules: [{ id: "pf_a", running: true }],
+    });
+
+    const summary = await engine.runBatch("grp_no_ui", "stop");
+    expect(ui.confirm).not.toHaveBeenCalled();
+    expect(portForward.stop).toHaveBeenCalledTimes(1);
+    expect(summary?.status).toBe("SUCCEEDED");
+  });
+
+  it("停止确认因交互权限失败时降级继续停止并记录告警", async () => {
+    const { engine, portForward, ui, logger } = createBatchHarness({
+      settings: { ".concurrency": 1 },
+      initialState: makeState([makeGroup("grp_denied", "拒绝交互组", ["pf_a"])]),
+      hostRules: [{ id: "pf_a", running: true }],
+      confirmImpl: async () => {
+        throw new Error("permission denied: ui.interact");
+      },
+    });
+
+    const summary = await engine.runBatch("grp_denied", "stop");
+    expect(ui.confirm).toHaveBeenCalledTimes(1);
+    expect(portForward.stop).toHaveBeenCalledTimes(1);
+    expect(summary?.status).toBe("SUCCEEDED");
+    expect(logger.warn).toHaveBeenCalled();
   });
 
   it("并发池将同时执行数限制在配置值内", async () => {

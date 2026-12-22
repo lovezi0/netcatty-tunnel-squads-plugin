@@ -1,5 +1,5 @@
 import { createElement } from "react";
-import { definePlugin, type PluginContext } from "@netcatty/plugin-sdk";
+import { definePlugin, PLUGIN_HOST_INTERACTION_FEATURE, type PluginContext } from "@netcatty/plugin-sdk";
 import { registerHostReactView } from "@netcatty/plugin-sdk/host-react";
 import {
   CMD_OPEN_PANEL,
@@ -22,14 +22,29 @@ async function pickAndRunGroup(
     return;
   }
 
-  const picked = await context.ui.quickPick(
-    action === "start" ? "选择要启动的隧道编组" : "选择要停止的隧道编组",
-    groups.map((group) => ({
-      id: group.id,
-      label: group.name,
-      description: `运行中 ${group.runningCount} / ${group.totalExistingCount} 条规则`,
-    })),
-  );
+  if (!context.enabledFeatures.has(PLUGIN_HOST_INTERACTION_FEATURE)) {
+    context.logger.info("Host quick pick is unavailable; opening Tunnel Squads panel");
+    await context.views.open({ viewId: VIEW_ID });
+    return;
+  }
+
+  let picked: string | undefined;
+  try {
+    picked = await context.ui.quickPick(
+      action === "start" ? "选择要启动的隧道编组" : "选择要停止的隧道编组",
+      groups.map((group) => ({
+        id: group.id,
+        label: group.name,
+        description: `运行中 ${group.runningCount} / ${group.totalExistingCount} 条规则`,
+      })),
+    );
+  } catch (error) {
+    context.logger.warn("Group picker is unavailable; opening Tunnel Squads panel", {
+      reason: error instanceof Error ? error.message : String(error),
+    });
+    await context.views.open({ viewId: VIEW_ID });
+    return;
+  }
   if (picked === undefined) return;
 
   const summary = await engine.runBatch(picked, action);

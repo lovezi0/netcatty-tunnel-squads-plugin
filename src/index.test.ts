@@ -56,4 +56,60 @@ describe("插件入口", () => {
     expect([...commands.keys()].sort()).toEqual([CMD_OPEN_PANEL, CMD_START_GROUP, CMD_STOP_GROUP].sort());
     expect(subscriptions).toHaveLength(4);
   });
+
+  it("命令面板分组选择不可用时回退打开编组面板", async () => {
+    const commands = new Map<string, () => Promise<void>>();
+    const open = vi.fn(async () => ({ opened: true, focused: true }));
+    const warn = vi.fn();
+    const context = {
+      pluginId: "com.txpoi.tunnel-squads",
+      enabledFeatures: new Set([
+        "views.vault-pages",
+        "views.host-drawn",
+        "vault.port-forwarding",
+        "host.interactions",
+        "commands.interactive",
+        "metadata.brand-icon",
+      ]),
+      views: { open },
+      commands: {
+        registerCommand(id: string, handler: () => Promise<void>) {
+          commands.set(id, handler);
+          return { dispose() {} };
+        },
+      },
+      subscriptions: {
+        add(disposable: unknown) {
+          return disposable;
+        },
+      },
+      storage: {
+        get: async (key: string) =>
+          key === "pf_groups.v1.state"
+            ? {
+                schemaVersion: 1,
+                updatedAt: "2026-01-01T00:00:00.000Z",
+                groups: [{ id: "grp_a", name: "组A", order: 0, members: [] }],
+              }
+            : undefined,
+        set: async () => {},
+        delete: async () => {},
+        keys: async () => [],
+      },
+      settings: { get: async () => undefined },
+      portForward: { list: async () => ({ rules: [] }) },
+      logger: { debug() {}, info() {}, warn, error() {} },
+      ui: {
+        quickPick: vi.fn(async () => {
+          throw new Error("permission denied: ui.interact");
+        }),
+      },
+    } as unknown as PluginContext;
+
+    plugin.activate(context);
+    await commands.get(CMD_START_GROUP)?.();
+
+    expect(open).toHaveBeenCalledWith({ viewId: VIEW_ID });
+    expect(warn).toHaveBeenCalled();
+  });
 });

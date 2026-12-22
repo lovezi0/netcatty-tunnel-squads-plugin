@@ -1,6 +1,6 @@
 {
   "name": "tunnel-squads",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "private": true,
   "type": "module",
   "description": "Netcatty plugin that groups port forwarding rules into squads for batch start and stop.",

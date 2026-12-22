@@ -1,4 +1,9 @@
-import type { JsonValue, PluginContext, PortForwardRuleSummary } from "@netcatty/plugin-sdk";
+import {
+  PLUGIN_HOST_INTERACTION_FEATURE,
+  type JsonValue,
+  type PluginContext,
+  type PortForwardRuleSummary,
+} from "@netcatty/plugin-sdk";
 import {
   SETTING_CONCURRENCY,
   SETTING_CONFIRM_DESTRUCTIVE_STOP,
@@ -399,9 +404,9 @@ export class PortForwardGroupEngine {
     if (action === "stop") {
       const confirmStop =
         (await this.context.settings.get<boolean>(SETTING_CONFIRM_DESTRUCTIVE_STOP)) ?? true;
-      if (confirmStop) {
+      if (confirmStop && this.context.enabledFeatures.has(PLUGIN_HOST_INTERACTION_FEATURE)) {
         this.setPhase(groupId, { phase: "CONFIRMING", action });
-        let confirmed: boolean;
+        let confirmed = false;
         try {
           confirmed = await this.context.ui.confirm({
             title: `停止分组「${group.name}」`,
@@ -411,8 +416,11 @@ export class PortForwardGroupEngine {
             destructive: true,
           });
         } catch (error) {
-          this.setPhase(groupId, { phase: "IDLE" });
-          throw error;
+          this.context.logger.warn("Stop confirmation is unavailable; continuing without confirmation", {
+            groupId,
+            reason: errorMessage(error),
+          });
+          confirmed = true;
         }
         if (!confirmed) {
           this.setPhase(groupId, { phase: "IDLE" });

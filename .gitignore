@@ -6,3 +6,4 @@ vendor/
 .pack-staging/
 *.ncpkg
 docs/
+release-notes/

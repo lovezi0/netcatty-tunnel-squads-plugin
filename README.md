@@ -1,6 +1,12 @@
-# Tunnel Squads / 隧道编组
+<h1 align="center">Tunnel Squads / 隧道编组</h1>
 
-Netcatty 端口转发分组插件：将多条端口转发规则编为分组，按组一键批量开启或停止，支持逆序关停与并发控制。
+<p align="center">
+    <img src="assets/icon-light.png" width="128" height="128" alt="Tunnel Squads" />
+</p>
+
+<p align="center">
+  Netcatty 端口转发分组插件：将多条端口转发规则编为分组，按组一键批量开启或停止，支持逆序关停与并发控制。</b>
+</p>
 
 ## 功能
 

@@ -1,0 +1,8 @@
+node_modules/
+dist/
+vendor/
+.npm-cache/
+.tmp/
+.pack-staging/
+*.ncpkg
+docs/

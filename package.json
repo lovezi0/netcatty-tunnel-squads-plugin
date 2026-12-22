@@ -1,0 +1,41 @@
+{
+  "name": "tunnel-squads",
+  "version": "0.1.4",
+  "private": true,
+  "type": "module",
+  "description": "Netcatty plugin that groups port forwarding rules into squads for batch start and stop.",
+  "license": "MIT",
+  "workspaces": [
+    "vendor/netcatty/packages/plugin-contract",
+    "vendor/netcatty/packages/plugin-sdk",
+    "vendor/netcatty/packages/plugin-cli"
+  ],
+  "scripts": {
+    "prepare:sdk": "node scripts/prepare-sdk.mjs && npm install --no-audit --no-fund && npm run build:sdk",
+    "build:sdk": "npm run build -w @netcatty/plugin-contract && npm run build -w @netcatty/plugin-sdk && npm run build -w @netcatty/plugin-cli",
+    "typecheck": "tsc --noEmit",
+    "build": "node build.mjs",
+    "test": "vitest run",
+    "validate": "node scripts/package-plugin.mjs validate",
+    "pack": "node scripts/package-plugin.mjs pack"
+  },
+  "dependencies": {
+    "@netcatty/plugin-sdk": "0.1.0-internal.1",
+    "react": "^19.2.1",
+    "react-dom": "^19.2.1"
+  },
+  "devDependencies": {
+    "@netcatty/plugin-cli": "0.1.0-internal.1",
+    "@netcatty/plugin-contract": "0.1.0-internal.1",
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "esbuild": "^0.24.0",
+    "typescript": "^5.7.0",
+    "vitest": "^2.1.0",
+    "@types/react-reconciler": "0.33.0"
+  },
+  "overrides": {
+    "@types/react-reconciler": "0.33.0"
+  }
+}

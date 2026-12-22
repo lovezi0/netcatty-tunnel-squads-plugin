@@ -1,0 +1,161 @@
+{
+  "manifestVersion": 1,
+  "id": "com.txpoi.tunnel-squads",
+  "name": "tunnel-squads",
+  "displayName": {
+    "en": "Tunnel Squads",
+    "zh-CN": "隧道编组"
+  },
+  "description": {
+    "en": "Organize port forwarding rules into groups for one-click batch start and stop.",
+    "zh-CN": "将端口转发规则整理为分组，支持按组一键批量开启与关闭。"
+  },
+  "version": "0.1.4",
+  "publisher": "txpoi",
+  "license": "MIT",
+  "engines": {
+    "netcatty": ">=0.0.0",
+    "api": ">=0.1.0-internal.1 <0.2.0"
+  },
+  "features": {
+    "required": [
+      "views.vault-pages",
+      "views.host-drawn",
+      "vault.port-forwarding",
+      "host.interactions",
+      "commands.interactive",
+      "metadata.brand-icon"
+    ]
+  },
+  "main": {
+    "browser": "dist/index.js"
+  },
+  "activationEvents": [
+    "onView:com.txpoi.tunnel-squads.page",
+    "onCommand:com.txpoi.tunnel-squads.openPanel",
+    "onCommand:com.txpoi.tunnel-squads.startGroup",
+    "onCommand:com.txpoi.tunnel-squads.stopGroup"
+  ],
+  "permissions": {
+    "required": [
+      "views",
+      "commands",
+      "menus",
+      "settings.read",
+      "storage",
+      "ui.interact",
+      "portForward.read",
+      "portForward.manage"
+    ]
+  },
+  "contributes": {
+    "views": [
+      {
+        "id": "com.txpoi.tunnel-squads.page",
+        "title": {
+          "en": "Tunnel Squads",
+          "zh-CN": "隧道编组"
+        },
+        "location": "vault-page",
+        "icon": {
+          "kind": "theme",
+          "name": "network"
+        }
+      }
+    ],
+    "commands": [
+      {
+        "id": "com.txpoi.tunnel-squads.openPanel",
+        "title": {
+          "en": "Tunnel Squads: Manage Groups",
+          "zh-CN": "隧道编组：管理分组"
+        }
+      },
+      {
+        "id": "com.txpoi.tunnel-squads.startGroup",
+        "title": {
+          "en": "Tunnel Squads: Start Group...",
+          "zh-CN": "隧道编组：启动指定分组..."
+        },
+        "interactive": true
+      },
+      {
+        "id": "com.txpoi.tunnel-squads.stopGroup",
+        "title": {
+          "en": "Tunnel Squads: Stop Group...",
+          "zh-CN": "隧道编组：停止指定分组..."
+        },
+        "interactive": true
+      }
+    ],
+    "menus": [
+      {
+        "command": "com.txpoi.tunnel-squads.openPanel",
+        "location": "commandPalette",
+        "group": "tunnel-squads"
+      },
+      {
+        "command": "com.txpoi.tunnel-squads.startGroup",
+        "location": "commandPalette",
+        "group": "tunnel-squads"
+      },
+      {
+        "command": "com.txpoi.tunnel-squads.stopGroup",
+        "location": "commandPalette",
+        "group": "tunnel-squads"
+      }
+    ],
+    "settings": [
+      {
+        "id": "com.txpoi.tunnel-squads.concurrency",
+        "label": {
+          "en": "Batch concurrency",
+          "zh-CN": "批量执行并发数"
+        },
+        "group": {
+          "en": "Execution",
+          "zh-CN": "执行策略"
+        },
+        "control": "number",
+        "scope": "application",
+        "default": 2,
+        "minimum": 1,
+        "maximum": 8,
+        "step": 1
+      },
+      {
+        "id": "com.txpoi.tunnel-squads.confirmDestructiveStop",
+        "label": {
+          "en": "Confirm before stopping group",
+          "zh-CN": "停止分组前二次确认"
+        },
+        "group": {
+          "en": "Execution",
+          "zh-CN": "执行策略"
+        },
+        "control": "switch",
+        "scope": "application",
+        "default": true
+      },
+      {
+        "id": "com.txpoi.tunnel-squads.reverseStopOrder",
+        "label": {
+          "en": "Stop rules in reverse order",
+          "zh-CN": "按逆序关闭分组规则"
+        },
+        "group": {
+          "en": "Execution",
+          "zh-CN": "执行策略"
+        },
+        "control": "switch",
+        "scope": "application",
+        "default": true
+      }
+    ]
+  },
+  "icon": {
+    "kind": "package",
+    "light": "assets/icon-light.png",
+    "dark": "assets/icon-dark.png"
+  }
+}

@@ -1,0 +1,90 @@
+import { createElement } from "react";
+import { definePlugin, type PluginContext } from "@netcatty/plugin-sdk";
+import { registerHostReactView } from "@netcatty/plugin-sdk/host-react";
+import {
+  CMD_OPEN_PANEL,
+  CMD_START_GROUP,
+  CMD_STOP_GROUP,
+  VIEW_ID,
+} from "./constants";
+import { PortForwardGroupEngine, type BatchAction } from "./engine";
+import { createTunnelSquadsView, TUNNEL_SQUADS_VIEW_CSS } from "./view";
+
+async function pickAndRunGroup(
+  context: PluginContext,
+  engine: PortForwardGroupEngine,
+  action: BatchAction,
+): Promise<void> {
+  const { groups } = await engine.listReconciledGroups();
+  if (groups.length === 0) {
+    context.logger.info("No tunnel squads available");
+    await context.views.open({ viewId: VIEW_ID });
+    return;
+  }
+
+  const picked = await context.ui.quickPick(
+    action === "start" ? "选择要启动的隧道编组" : "选择要停止的隧道编组",
+    groups.map((group) => ({
+      id: group.id,
+      label: group.name,
+      description: `运行中 ${group.runningCount} / ${group.totalExistingCount} 条规则`,
+    })),
+  );
+  if (picked === undefined) return;
+
+  const summary = await engine.runBatch(picked, action);
+  if (!summary || summary.status === "CANCELLED") return;
+
+  if (summary.status === "PARTIAL_FAILED" || summary.status === "FAILED") {
+    context.logger.warn("Tunnel squad batch finished with failures", {
+      groupId: summary.groupId,
+      action,
+      succeeded: summary.succeededIds.length,
+      skipped: summary.skippedIds.length,
+      failed: summary.failed.length,
+    });
+  } else {
+    context.logger.info("Tunnel squad batch finished", {
+      groupId: summary.groupId,
+      action,
+      status: summary.status,
+      succeeded: summary.succeededIds.length,
+      skipped: summary.skippedIds.length,
+    });
+  }
+  await context.views.open({ viewId: VIEW_ID });
+}
+
+export default definePlugin({
+  activate(context) {
+    const engine = new PortForwardGroupEngine(context);
+    const TunnelSquadsPanel = createTunnelSquadsView(engine);
+
+    context.subscriptions.add(
+      registerHostReactView(
+        context.views,
+        VIEW_ID,
+        () => createElement(TunnelSquadsPanel),
+        TUNNEL_SQUADS_VIEW_CSS,
+      ),
+    );
+
+    context.subscriptions.add(
+      context.commands.registerCommand(CMD_OPEN_PANEL, async () => {
+        await context.views.open({ viewId: VIEW_ID });
+      }),
+    );
+
+    context.subscriptions.add(
+      context.commands.registerCommand(CMD_START_GROUP, async () => {
+        await pickAndRunGroup(context, engine, "start");
+      }),
+    );
+
+    context.subscriptions.add(
+      context.commands.registerCommand(CMD_STOP_GROUP, async () => {
+        await pickAndRunGroup(context, engine, "stop");
+      }),
+    );
+  },
+});

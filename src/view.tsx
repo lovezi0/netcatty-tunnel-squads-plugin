@@ -107,8 +107,9 @@ export const TUNNEL_SQUADS_VIEW_CSS = `
   justify-content: space-between;
   gap: 12px;
 }
-.tunnel-squads__heading { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.tunnel-squads__heading { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
 .tunnel-squads__heading h2 { margin: 0; font-size: 16px; overflow-wrap: anywhere; }
+.tunnel-squads__rename { display: flex; align-items: center; gap: 6px; max-width: 420px; }
 .tunnel-squads__meta { font-size: 12px; color: hsl(var(--muted-foreground)); }
 .tunnel-squads__actions { display: flex; gap: 8px; flex: none; margin-right: 40px; }
 .tunnel-squads__error {
@@ -183,6 +184,8 @@ export function createTunnelSquadsView(engine: PortForwardGroupEngine) {
     const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
     const [newGroupName, setNewGroupName] = useState("");
     const [selectedRuleToAdd, setSelectedRuleToAdd] = useState("");
+    const [editingGroupId, setEditingGroupId] = useState<string | null>(null);
+    const [renameDraft, setRenameDraft] = useState("");
     const [lastSummary, setLastSummary] = useState<GroupBatchRunSummary | null>(null);
     const [errorText, setErrorText] = useState<string | null>(null);
 
@@ -213,6 +216,8 @@ export function createTunnelSquadsView(engine: PortForwardGroupEngine) {
 
     useEffect(() => {
       setSelectedRuleToAdd("");
+      setEditingGroupId(null);
+      setRenameDraft("");
     }, [selectedGroupId]);
 
     const runAction = useCallback(async (action: () => Promise<void>) => {
@@ -256,6 +261,35 @@ export function createTunnelSquadsView(engine: PortForwardGroupEngine) {
       const groupId = activeGroup.id;
       void runAction(async () => {
         await engine.runBatch(groupId, action);
+      });
+    };
+
+    const handleStartRename = () => {
+      if (!activeGroup) return;
+      setEditingGroupId(activeGroup.id);
+      setRenameDraft(activeGroup.name);
+      setErrorText(null);
+    };
+
+    const handleCancelRename = () => {
+      setEditingGroupId(null);
+      setRenameDraft("");
+    };
+
+    const handleRenameGroup = (event: FormEvent<HTMLFormElement>) => {
+      event.preventDefault();
+      if (!activeGroup) return;
+      const trimmed = renameDraft.trim();
+      if (!trimmed) return;
+      if (trimmed === activeGroup.name) {
+        handleCancelRename();
+        return;
+      }
+      const groupId = activeGroup.id;
+      void runAction(async () => {
+        await engine.renameGroup(groupId, trimmed);
+        setEditingGroupId(null);
+        setRenameDraft("");
       });
     };
 
@@ -328,7 +362,28 @@ export function createTunnelSquadsView(engine: PortForwardGroupEngine) {
             <>
               <header className="tunnel-squads__header">
                 <div className="tunnel-squads__heading">
-                  <h2>{activeGroup.name}</h2>
+                  {editingGroupId === activeGroup.id ? (
+                    <form className="tunnel-squads__rename" onSubmit={handleRenameGroup}>
+                      <input
+                        value={renameDraft}
+                        onChange={(event) => setRenameDraft(event.target.value)}
+                        onKeyDown={(event) => {
+                          if (event.key === "Escape") handleCancelRename();
+                        }}
+                        placeholder="分组名称"
+                        aria-label="修改分组名称"
+                        autoFocus
+                      />
+                      <button type="submit" className="tunnel-squads__primary" disabled={!renameDraft.trim() || isBusy}>
+                        保存
+                      </button>
+                      <button type="button" onClick={handleCancelRename}>
+                        取消
+                      </button>
+                    </form>
+                  ) : (
+                    <h2>{activeGroup.name}</h2>
+                  )}
                   <span className="tunnel-squads__meta">
                     运行中 {activeGroup.runningCount} / {activeGroup.totalExistingCount}
                     {activeGroup.missingCount > 0 ? ` · 缺失 ${activeGroup.missingCount}` : ""}
@@ -345,6 +400,13 @@ export function createTunnelSquadsView(engine: PortForwardGroupEngine) {
                   </button>
                   <button type="button" disabled={isBusy} onClick={() => handleBatch("stop")}>
                     全部停止
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isBusy || editingGroupId === activeGroup.id}
+                    onClick={handleStartRename}
+                  >
+                    重命名
                   </button>
                   <button type="button" disabled={isBusy} onClick={handleDeleteGroup}>
                     删除分组

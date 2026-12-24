@@ -10,7 +10,7 @@
     "en": "Organize port forwarding rules into groups for one-click batch start and stop.",
     "zh-CN": "将端口转发规则整理为分组，支持按组一键批量开启与关闭。"
   },
-  "version": "0.1.5",
+  "version": "0.1.6",
   "publisher": "txpoi",
   "license": "MIT",
   "engines": {

@@ -1,6 +1,6 @@
 import { createElement } from "react";
 import { definePlugin, PLUGIN_HOST_INTERACTION_FEATURE, type PluginContext } from "@netcatty/plugin-sdk";
-import { registerHostReactView } from "@netcatty/plugin-sdk/host-react";
+import { registerHostReactView } from "@netcatty/plugin-sdk/semantic";
 import {
   CMD_OPEN_PANEL,
   CMD_START_GROUP,
@@ -8,7 +8,7 @@ import {
   VIEW_ID,
 } from "./constants";
 import { PortForwardGroupEngine, type BatchAction } from "./engine";
-import { createTunnelSquadsView, TUNNEL_SQUADS_VIEW_CSS } from "./view";
+import { createTunnelSquadsView } from "./view";
 
 async function pickAndRunGroup(
   context: PluginContext,
@@ -80,7 +80,6 @@ export default definePlugin({
         context.views,
         VIEW_ID,
         () => createElement(TunnelSquadsPanel),
-        TUNNEL_SQUADS_VIEW_CSS,
       ),
     );
 
@@ -101,5 +100,13 @@ export default definePlugin({
         await pickAndRunGroup(context, engine, "stop");
       }),
     );
+
+    if (typeof context.settings?.onDidChange === "function") {
+      context.subscriptions.add(
+        context.settings.onDidChange(() => {
+          engine.notifyChange();
+        }),
+      );
+    }
   },
 });

@@ -15,6 +15,7 @@
 - 按组批量 `start` / `stop`：跳过已处于目标状态的规则，汇总成功、跳过与失败明细
 - 停止前二次确认，默认逆序关停（后加入的规则先关闭）
 - 滑动窗口并发池，并发数 1–8 可配
+- 支持按分组独立覆盖执行策略（并发数、停止前二次确认、逆序关停），默认继承全局设置
 - Vault 页面「隧道编组」面板 + 命令面板入口
 
 ## 命令
@@ -43,14 +44,14 @@ npm run typecheck
 npm test
 npm run build         # 输出 dist/index.js
 npm run validate      # 暂存到干净目录后运行官方清单校验
-npm run pack          # 输出 dist/com.txpoi.tunnel-squads-0.1.6.ncpkg
+npm run pack          # 输出 dist/com.txpoi.tunnel-squads-0.2.0.ncpkg
 ```
 
 `vendor/` 由 `prepare:sdk` 生成并已被 git 忽略；`pack` 只会把清单、`dist/index.js`、图标、README 和 LICENSE 装入安装包。
 
 ## 安装
 
-在 Netcatty 中打开 Settings → Plugins → Browse → Import `.ncpkg`，导入 `dist/com.txpoi.tunnel-squads-0.1.6.ncpkg` 后启用插件。插件必需权限为 `views`、`commands`、`menus`、`settings.read`、`storage`、`portForward.read`、`portForward.manage`；`ui.interact` 为可选权限，用于停止确认与命令面板分组选择。
+在 Netcatty 2.0+（API `0.2.0`）中打开 Settings → Plugins → Browse → Import `.ncpkg`，导入 `dist/com.txpoi.tunnel-squads-0.2.0.ncpkg` 后启用插件。插件必需权限为 `views`、`commands`、`menus`、`settings.read`、`storage`、`portForward.read`、`portForward.manage`；`ui.interact` 为可选权限，用于停止确认与命令面板分组选择。
 
 ## 目录
 

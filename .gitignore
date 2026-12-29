@@ -7,3 +7,5 @@ vendor/
 *.ncpkg
 docs/
 release-notes/
+.agents/
+.deepseek-harness/

@@ -121,7 +121,9 @@ function createBatchHarness(options: HarnessOptions = {}) {
     keys: vi.fn(async () => [...stored.keys()]),
   };
 
-  const confirm = vi.fn(async () => (options.confirmImpl ? await options.confirmImpl() : true));
+  const confirm = vi.fn(async (_params?: { title: string }) =>
+    options.confirmImpl ? await options.confirmImpl() : true,
+  );
   const ui = {
     confirm,
     quickPick: vi.fn(async () => undefined),
@@ -527,5 +529,142 @@ describe("批量执行", () => {
     expect(missing?.status).toBe("NOOP");
     expect(portForward.start).not.toHaveBeenCalled();
     expect(portForward.stop).not.toHaveBeenCalled();
+  });
+
+  it("停止确认弹窗标题在分组名超长时截断到 128 字符以内", async () => {
+    const longName = "长分组名".repeat(60);
+    const { engine, confirm } = createBatchHarness({
+      settings: { ".concurrency": 1 },
+      initialState: makeState([makeGroup("grp_long", longName, ["pf_a"])]),
+      hostRules: [{ id: "pf_a", running: true }],
+      confirmImpl: () => false,
+    });
+
+    const result = await engine.runBatch("grp_long", "stop");
+    expect(result?.status).toBe("CANCELLED");
+    expect(confirm).toHaveBeenCalledTimes(1);
+    const params = confirm.mock.calls[0]?.[0] as unknown as { title: string } | undefined;
+    expect(params?.title).toBeDefined();
+    expect(Array.from(params!.title).length).toBeLessThanOrEqual(128);
+  });
+});
+
+describe("分组执行策略", () => {
+  it("未配置独立策略时继承全局设置，配置后按分组覆盖执行", async () => {
+    const stopOrder: string[] = [];
+    const { engine, confirm } = createBatchHarness({
+      settings: {
+        ".concurrency": 1,
+        ".confirmDestructiveStop": true,
+        ".reverseStopOrder": true,
+      },
+      initialState: makeState([makeGroup("grp_a", "组A", ["pf_1", "pf_2"])]),
+      hostRules: [
+        { id: "pf_1", running: true },
+        { id: "pf_2", running: true },
+      ],
+      stopImpl: async (ruleId) => {
+        stopOrder.push(ruleId);
+      },
+    });
+
+    let { groups } = await engine.listReconciledGroups();
+    expect(groups[0].hasCustomPolicy).toBe(false);
+    expect(groups[0].effectivePolicy).toEqual({
+      concurrency: 1,
+      confirmDestructiveStop: true,
+      reverseStopOrder: true,
+    });
+
+    await engine.updateGroupPolicy("grp_a", {
+      concurrency: 1,
+      confirmDestructiveStop: false,
+      reverseStopOrder: false,
+    });
+
+    ({ groups } = await engine.listReconciledGroups());
+    expect(groups[0].hasCustomPolicy).toBe(true);
+    expect(groups[0].effectivePolicy).toEqual({
+      concurrency: 1,
+      confirmDestructiveStop: false,
+      reverseStopOrder: false,
+    });
+
+    const summary = await engine.runBatch("grp_a", "stop");
+    expect(summary?.status).toBe("SUCCEEDED");
+    expect(confirm).not.toHaveBeenCalled();
+    expect(stopOrder).toEqual(["pf_1", "pf_2"]);
+  });
+
+  it("两个分组的独立策略互不干扰且可独立并发", async () => {
+    let active = 0;
+    let maxActive = 0;
+    const ruleIds = ["r1", "r2", "r3", "r4"];
+    const { engine } = createBatchHarness({
+      settings: {
+        ".concurrency": 1,
+        ".confirmDestructiveStop": true,
+        ".reverseStopOrder": true,
+      },
+      initialState: makeState([
+        makeGroup("grp_fast", "高并发组", ruleIds, 0),
+        makeGroup("grp_safe", "默认组", [], 1),
+      ]),
+      hostRules: ruleIds.map((id) => ({ id, running: false })),
+      startImpl: async () => {
+        active += 1;
+        maxActive = Math.max(maxActive, active);
+        await new Promise((resolve) => setTimeout(resolve, 15));
+        active -= 1;
+      },
+    });
+
+    await engine.updateGroupPolicy("grp_fast", { concurrency: 3 });
+    await engine.updateGroupPolicy("grp_safe", { confirmDestructiveStop: false });
+
+    const { groups } = await engine.listReconciledGroups();
+    const fast = groups.find((group) => group.id === "grp_fast")!;
+    const safe = groups.find((group) => group.id === "grp_safe")!;
+    expect(fast.effectivePolicy).toEqual({
+      concurrency: 3,
+      confirmDestructiveStop: true,
+      reverseStopOrder: true,
+    });
+    expect(safe.effectivePolicy).toEqual({
+      concurrency: 1,
+      confirmDestructiveStop: false,
+      reverseStopOrder: true,
+    });
+
+    const summary = await engine.runBatch("grp_fast", "start");
+    expect(summary?.status).toBe("SUCCEEDED");
+    expect(maxActive).toBe(3);
+  });
+
+  it("resetGroupPolicy 清除覆盖并恢复跟随全局默认设置", async () => {
+    const { engine } = createBatchHarness({
+      settings: {
+        ".concurrency": 4,
+        ".confirmDestructiveStop": false,
+        ".reverseStopOrder": false,
+      },
+      initialState: makeState([makeGroup("grp_reset", "重置组", [])]),
+    });
+
+    await engine.updateGroupPolicy("grp_reset", {
+      concurrency: 2,
+      confirmDestructiveStop: true,
+      reverseStopOrder: true,
+    });
+    await engine.resetGroupPolicy("grp_reset");
+
+    const { groups } = await engine.listReconciledGroups();
+    expect(groups[0].hasCustomPolicy).toBe(false);
+    expect(groups[0].policy).toBeUndefined();
+    expect(groups[0].effectivePolicy).toEqual({
+      concurrency: 4,
+      confirmDestructiveStop: false,
+      reverseStopOrder: false,
+    });
   });
 });

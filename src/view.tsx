@@ -1,157 +1,27 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { PortForwardRuleSummary } from "@netcatty/plugin-sdk";
+import {
+  Badge,
+  Box,
+  Button,
+  Card,
+  Divider,
+  EmptyState,
+  Input,
+  Popover,
+  ScrollArea,
+  Select,
+  Stack,
+  Switch,
+  Text,
+} from "@netcatty/plugin-sdk/semantic";
 import {
   PortForwardGroupEngine,
   type GroupBatchRunSummary,
+  type GroupExecutionPolicy,
   type ReconciledGroup,
   type ReconciledMember,
 } from "./engine";
-
-export const TUNNEL_SQUADS_VIEW_CSS = `
-.tunnel-squads {
-  display: flex;
-  gap: 16px;
-  height: 100%;
-  min-height: 0;
-  padding: 16px;
-  overflow: hidden;
-  box-sizing: border-box;
-  color: hsl(var(--foreground));
-  background: hsl(var(--background));
-  font: 13px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
-}
-.tunnel-squads *, .tunnel-squads *::before, .tunnel-squads *::after { box-sizing: border-box; }
-.tunnel-squads__sidebar {
-  flex: none;
-  width: 280px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  min-height: 0;
-  padding-right: 16px;
-  border-right: 1px solid hsl(var(--border));
-}
-.tunnel-squads__title { margin: 0; font-size: 15px; font-weight: 600; }
-.tunnel-squads__create { display: flex; gap: 6px; }
-.tunnel-squads__groups {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  overflow: auto;
-}
-.tunnel-squads__group {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  width: 100%;
-  padding: 8px 10px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: inherit;
-  text-align: left;
-  cursor: pointer;
-  font: inherit;
-}
-.tunnel-squads__group:hover { background: hsl(var(--muted)); }
-.tunnel-squads__group--active {
-  background: hsl(var(--muted));
-  box-shadow: inset 2px 0 0 hsl(var(--primary));
-}
-.tunnel-squads__group-name { font-weight: 600; overflow-wrap: anywhere; }
-.tunnel-squads__group-meta { font-size: 12px; color: hsl(var(--muted-foreground)); }
-.tunnel-squads__hint { font-size: 12px; color: hsl(var(--muted-foreground)); }
-.tunnel-squads button {
-  flex: none;
-  padding: 5px 10px;
-  border: 1px solid hsl(var(--border));
-  border-radius: 6px;
-  background: hsl(var(--muted));
-  color: hsl(var(--foreground));
-  font: inherit;
-  white-space: nowrap;
-  cursor: pointer;
-}
-.tunnel-squads button:hover:not(:disabled) { border-color: hsl(var(--primary)); }
-.tunnel-squads button:disabled { opacity: 0.5; cursor: default; }
-.tunnel-squads button.tunnel-squads__primary {
-  background: hsl(var(--primary));
-  border-color: hsl(var(--primary));
-  color: hsl(var(--primary-foreground));
-}
-.tunnel-squads input, .tunnel-squads select {
-  flex: 1;
-  min-width: 0;
-  padding: 5px 8px;
-  border: 1px solid hsl(var(--border));
-  border-radius: 6px;
-  background: hsl(var(--background));
-  color: hsl(var(--foreground));
-  font: inherit;
-}
-.tunnel-squads__main {
-  flex: 1;
-  min-width: 0;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  overflow: hidden;
-}
-.tunnel-squads__header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-.tunnel-squads__heading { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
-.tunnel-squads__heading h2 { margin: 0; font-size: 16px; overflow-wrap: anywhere; }
-.tunnel-squads__rename { display: flex; align-items: center; gap: 6px; max-width: 420px; }
-.tunnel-squads__meta { font-size: 12px; color: hsl(var(--muted-foreground)); }
-.tunnel-squads__actions { display: flex; gap: 8px; flex: none; margin-right: 40px; }
-.tunnel-squads__error {
-  padding: 8px 10px;
-  border: 1px solid hsl(var(--border));
-  border-radius: 6px;
-  background: hsl(var(--muted));
-}
-.tunnel-squads__empty { padding: 24px 0; color: hsl(var(--muted-foreground)); }
-.tunnel-squads__add { display: flex; gap: 8px; }
-.tunnel-squads__table-wrap {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-  border: 1px solid hsl(var(--border));
-  border-radius: 8px;
-}
-.tunnel-squads table { width: 100%; border-collapse: collapse; }
-.tunnel-squads th, .tunnel-squads td {
-  padding: 7px 10px;
-  text-align: left;
-  vertical-align: middle;
-  border-bottom: 1px solid hsl(var(--border));
-}
-.tunnel-squads th {
-  font-size: 12px;
-  font-weight: 600;
-  color: hsl(var(--muted-foreground));
-}
-.tunnel-squads tbody tr:last-child td { border-bottom: 0; }
-.tunnel-squads__index { width: 32px; color: hsl(var(--muted-foreground)); }
-.tunnel-squads__endpoint {
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-.tunnel-squads__state { white-space: nowrap; }
-.tunnel-squads__missing { color: hsl(var(--muted-foreground)); }
-.tunnel-squads__row-actions { display: flex; gap: 4px; }
-.tunnel-squads__empty-cell { color: hsl(var(--muted-foreground)); }
-.tunnel-squads__footer { font-size: 12px; color: hsl(var(--muted-foreground)); }
-
-`.trim();
 
 function formatRuleOption(rule: PortForwardRuleSummary): string {
   const target = rule.remoteHost
@@ -177,6 +47,18 @@ function describeMemberState(member: ReconciledMember): string {
   }
 }
 
+function statusTone(
+  member: ReconciledMember,
+): "muted" | "success" | "warning" | "danger" {
+  if (!member.exists) return "muted";
+  switch (member.status) {
+    case "active": return "success";
+    case "connecting": return "warning";
+    case "error": return "danger";
+    default: return "muted";
+  }
+}
+
 export function createTunnelSquadsView(engine: PortForwardGroupEngine) {
   return function TunnelSquadsPanel() {
     const [groups, setGroups] = useState<ReconciledGroup[]>([]);
@@ -186,6 +68,7 @@ export function createTunnelSquadsView(engine: PortForwardGroupEngine) {
     const [selectedRuleToAdd, setSelectedRuleToAdd] = useState("");
     const [editingGroupId, setEditingGroupId] = useState<string | null>(null);
     const [renameDraft, setRenameDraft] = useState("");
+    const [policyOpen, setPolicyOpen] = useState(false);
     const [lastSummary, setLastSummary] = useState<GroupBatchRunSummary | null>(null);
     const [errorText, setErrorText] = useState<string | null>(null);
 
@@ -218,6 +101,7 @@ export function createTunnelSquadsView(engine: PortForwardGroupEngine) {
       setSelectedRuleToAdd("");
       setEditingGroupId(null);
       setRenameDraft("");
+      setPolicyOpen(false);
     }, [selectedGroupId]);
 
     const runAction = useCallback(async (action: () => Promise<void>) => {
@@ -237,8 +121,7 @@ export function createTunnelSquadsView(engine: PortForwardGroupEngine) {
       ? allRules.filter((rule) => !activeGroup.members.some((member) => member.ruleId === rule.id))
       : [];
 
-    const handleCreateGroup = (event: FormEvent<HTMLFormElement>) => {
-      event.preventDefault();
+    const handleCreateGroup = () => {
       if (!newGroupName.trim()) return;
       void runAction(async () => {
         const created = await engine.createGroup(newGroupName);
@@ -276,8 +159,7 @@ export function createTunnelSquadsView(engine: PortForwardGroupEngine) {
       setRenameDraft("");
     };
 
-    const handleRenameGroup = (event: FormEvent<HTMLFormElement>) => {
-      event.preventDefault();
+    const handleRenameGroup = () => {
       if (!activeGroup) return;
       const trimmed = renameDraft.trim();
       if (!trimmed) return;
@@ -301,6 +183,22 @@ export function createTunnelSquadsView(engine: PortForwardGroupEngine) {
       });
     };
 
+    const handleUpdatePolicy = (patch: GroupExecutionPolicy) => {
+      if (!activeGroup) return;
+      const groupId = activeGroup.id;
+      void runAction(async () => {
+        await engine.updateGroupPolicy(groupId, patch);
+      });
+    };
+
+    const handleResetPolicy = () => {
+      if (!activeGroup) return;
+      const groupId = activeGroup.id;
+      void runAction(async () => {
+        await engine.resetGroupPolicy(groupId);
+      });
+    };
+
     const handleMove = (member: ReconciledMember, delta: number) => {
       if (!activeGroup) return;
       const groupId = activeGroup.id;
@@ -318,186 +216,337 @@ export function createTunnelSquadsView(engine: PortForwardGroupEngine) {
     };
 
     return (
-      <div className="tunnel-squads">
-        <aside className="tunnel-squads__sidebar">
-          <h3 className="tunnel-squads__title">隧道编组</h3>
-          <form className="tunnel-squads__create" onSubmit={handleCreateGroup}>
-            <input
+      <Stack
+        direction="row"
+        gap={16}
+        layout={{ width: "100%", height: "100%", p: 16, surface: "background" }}
+      >
+        <Stack direction="col" gap={12} layout={{ width: 280, height: "100%", flexShrink: 0 }}>
+          <Text variant="h3" weight="semibold">隧道编组</Text>
+          <Stack direction="row" gap={6} align="center">
+            <Input
               value={newGroupName}
-              onChange={(event) => setNewGroupName(event.target.value)}
+              onChange={setNewGroupName}
+              onSubmit={handleCreateGroup}
               placeholder="新建分组名称"
-              aria-label="新建分组名称"
+              size="sm"
+              layout={{ flex: 1, minWidth: 0, ariaLabel: "新建分组名称" }}
             />
-            <button type="submit" disabled={!newGroupName.trim()}>创建</button>
-          </form>
+            <Button
+              size="sm"
+              disabled={!newGroupName.trim()}
+              onClick={handleCreateGroup}
+            >
+              创建
+            </Button>
+          </Stack>
           {groups.length === 0 ? (
-            <div className="tunnel-squads__hint">还没有分组</div>
+            <Text variant="caption" tone="muted">还没有分组</Text>
           ) : (
-            <ul className="tunnel-squads__groups">
-              {groups.map((group) => (
-                <li key={group.id}>
-                  <button
-                    type="button"
-                    className={`tunnel-squads__group${group.id === activeGroup?.id ? " tunnel-squads__group--active" : ""}`}
+            <ScrollArea axis="y" layout={{ flex: 1, minHeight: 0 }}>
+              <Stack direction="col" gap={6}>
+                {groups.map((group) => (
+                  <Card
+                    key={group.id}
+                    padding={8}
+                    interactive
+                    selected={group.id === activeGroup?.id}
                     onClick={() => setSelectedGroupId(group.id)}
                   >
-                    <span className="tunnel-squads__group-name">{group.name}</span>
-                    <span className="tunnel-squads__group-meta">
-                      运行中 {group.runningCount} / {group.totalExistingCount}
-                      {group.missingCount > 0 ? ` · 缺失 ${group.missingCount}` : ""}
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
+                    <Stack direction="col" gap={2}>
+                      <Text weight="semibold" breakWord>{group.name}</Text>
+                      <Text variant="caption" tone="muted">
+                        运行中 {group.runningCount} / {group.totalExistingCount}
+                        {group.missingCount > 0 ? ` · 缺失 ${group.missingCount}` : ""}
+                      </Text>
+                    </Stack>
+                  </Card>
+                ))}
+              </Stack>
+            </ScrollArea>
           )}
-        </aside>
+        </Stack>
 
-        <main className="tunnel-squads__main">
-          {errorText && <div className="tunnel-squads__error" role="alert">{errorText}</div>}
+        <Divider orientation="vertical" />
+
+        <Stack direction="col" gap={12} layout={{ flex: 1, minWidth: 0, height: "100%" }}>
+          {errorText && (
+            <Card padding={8} tone="danger" layout={{ role: "alert" }}>
+              <Text tone="danger" breakWord>{errorText}</Text>
+            </Card>
+          )}
 
           {!activeGroup ? (
-            <div className="tunnel-squads__empty">在左侧创建或选择一个隧道编组。</div>
+            <EmptyState
+              title="尚未选择隧道编组"
+              description="在左侧创建或选择一个隧道编组。"
+            />
           ) : (
             <>
-              <header className="tunnel-squads__header">
-                <div className="tunnel-squads__heading">
+              <Stack direction="row" gap={12} align="center" justify="between" wrap>
+                <Stack direction="col" gap={2} layout={{ flex: 1, minWidth: 0 }}>
                   {editingGroupId === activeGroup.id ? (
-                    <form className="tunnel-squads__rename" onSubmit={handleRenameGroup}>
-                      <input
+                    <Stack direction="row" gap={6} align="center">
+                      <Input
                         value={renameDraft}
-                        onChange={(event) => setRenameDraft(event.target.value)}
-                        onKeyDown={(event) => {
-                          if (event.key === "Escape") handleCancelRename();
-                        }}
+                        onChange={setRenameDraft}
+                        onSubmit={handleRenameGroup}
                         placeholder="分组名称"
-                        aria-label="修改分组名称"
-                        autoFocus
+                        size="sm"
+                        layout={{ flex: 1, maxWidth: 320, autoFocus: true, ariaLabel: "修改分组名称" }}
                       />
-                      <button type="submit" className="tunnel-squads__primary" disabled={!renameDraft.trim() || isBusy}>
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        disabled={!renameDraft.trim() || isBusy}
+                        onClick={handleRenameGroup}
+                      >
                         保存
-                      </button>
-                      <button type="button" onClick={handleCancelRename}>
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={handleCancelRename}
+                      >
                         取消
-                      </button>
-                    </form>
+                      </Button>
+                    </Stack>
                   ) : (
-                    <h2>{activeGroup.name}</h2>
+                    <Text variant="h2" weight="semibold" breakWord>{activeGroup.name}</Text>
                   )}
-                  <span className="tunnel-squads__meta">
+                  <Text variant="caption" tone="muted">
                     运行中 {activeGroup.runningCount} / {activeGroup.totalExistingCount}
                     {activeGroup.missingCount > 0 ? ` · 缺失 ${activeGroup.missingCount}` : ""}
-                  </span>
-                </div>
-                <div className="tunnel-squads__actions">
-                  <button
-                    type="button"
-                    className="tunnel-squads__primary"
+                  </Text>
+                </Stack>
+                <Stack direction="row" gap={6} align="center" wrap>
+                  <Button
+                    variant="primary"
+                    size="sm"
                     disabled={isBusy}
                     onClick={() => handleBatch("start")}
                   >
                     全部启动
-                  </button>
-                  <button type="button" disabled={isBusy} onClick={() => handleBatch("stop")}>
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    disabled={isBusy}
+                    onClick={() => handleBatch("stop")}
+                  >
                     全部停止
-                  </button>
-                  <button
-                    type="button"
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
                     disabled={isBusy || editingGroupId === activeGroup.id}
                     onClick={handleStartRename}
                   >
                     重命名
-                  </button>
-                  <button type="button" disabled={isBusy} onClick={handleDeleteGroup}>
+                  </Button>
+                  <Button
+                    anchorId="group-policy-trigger"
+                    variant={activeGroup.hasCustomPolicy ? "secondary" : "outline"}
+                    size="sm"
+                    active={policyOpen}
+                    disabled={isBusy}
+                    onClick={() => setPolicyOpen((open) => !open)}
+                  >
+                    {activeGroup.hasCustomPolicy ? "执行策略 *" : "执行策略"}
+                  </Button>
+                  <Button
+                    variant="destructive"
+                    size="sm"
+                    disabled={isBusy}
+                    onClick={handleDeleteGroup}
+                  >
                     删除分组
-                  </button>
-                </div>
-              </header>
+                  </Button>
+                </Stack>
+              </Stack>
 
-              <div className="tunnel-squads__add">
-                <select
-                  value={selectedRuleToAdd}
-                  onChange={(event) => setSelectedRuleToAdd(event.target.value)}
+              <Popover
+                anchor="group-policy-trigger"
+                open={policyOpen}
+                width={300}
+                onClose={() => setPolicyOpen(false)}
+              >
+                <Stack direction="col" gap={12} layout={{ p: 12 }}>
+                  <Stack direction="row" justify="between" align="center" gap={8}>
+                    <Text weight="semibold">执行策略</Text>
+                    {activeGroup.hasCustomPolicy && (
+                      <Button size="xs" variant="ghost" disabled={isBusy} onClick={handleResetPolicy}>
+                        恢复默认
+                      </Button>
+                    )}
+                  </Stack>
+                  <Divider />
+                  <Stack direction="row" justify="between" align="center" gap={8}>
+                    <Text size="sm">批量并发数</Text>
+                    <Stack direction="row" gap={6} align="center">
+                      <Button
+                        size="xs"
+                        variant="outline"
+                        disabled={isBusy || activeGroup.effectivePolicy.concurrency <= 1}
+                        onClick={() =>
+                          handleUpdatePolicy({ concurrency: activeGroup.effectivePolicy.concurrency - 1 })
+                        }
+                      >
+                        -
+                      </Button>
+                      <Text variant="mono" tabularNumbers textAlign="center" layout={{ width: 24 }}>
+                        {activeGroup.effectivePolicy.concurrency}
+                      </Text>
+                      <Button
+                        size="xs"
+                        variant="outline"
+                        disabled={isBusy || activeGroup.effectivePolicy.concurrency >= 8}
+                        onClick={() =>
+                          handleUpdatePolicy({ concurrency: activeGroup.effectivePolicy.concurrency + 1 })
+                        }
+                      >
+                        +
+                      </Button>
+                    </Stack>
+                  </Stack>
+                  <Switch
+                    checked={activeGroup.effectivePolicy.confirmDestructiveStop}
+                    label="停止分组前二次确认"
+                    disabled={isBusy}
+                    onChange={(checked) => handleUpdatePolicy({ confirmDestructiveStop: checked })}
+                  />
+                  <Switch
+                    checked={activeGroup.effectivePolicy.reverseStopOrder}
+                    label="按逆序关闭分组规则"
+                    disabled={isBusy}
+                    onChange={(checked) => handleUpdatePolicy({ reverseStopOrder: checked })}
+                  />
+                  <Text variant="caption" tone="muted">
+                    {activeGroup.hasCustomPolicy ? "当前分组使用独立策略" : "当前跟随全局默认设置"}
+                  </Text>
+                </Stack>
+              </Popover>
+
+              <Stack direction="row" gap={8} align="center">
+                <Select
+                  value={selectedRuleToAdd || undefined}
+                  options={availableRules.map((rule) => ({
+                    value: rule.id,
+                    label: formatRuleOption(rule),
+                  }))}
+                  placeholder={availableRules.length === 0 ? "没有可加入的端口转发规则" : "选择要加入分组的端口转发规则"}
                   disabled={availableRules.length === 0 || isBusy}
-                  aria-label="选择端口转发规则"
-                >
-                  <option value="">
-                    {availableRules.length === 0 ? "没有可加入的端口转发规则" : "选择要加入分组的端口转发规则"}
-                  </option>
-                  {availableRules.map((rule) => (
-                    <option key={rule.id} value={rule.id}>{formatRuleOption(rule)}</option>
-                  ))}
-                </select>
-                <button
-                  type="button"
+                  onChange={setSelectedRuleToAdd}
+                  size="sm"
+                  layout={{ flex: 1, minWidth: 0 }}
+                />
+                <Button
+                  variant="secondary"
+                  size="sm"
                   disabled={!selectedRuleToAdd || isBusy}
                   onClick={handleAddMember}
                 >
                   加入分组
-                </button>
-              </div>
+                </Button>
+              </Stack>
 
-              <div className="tunnel-squads__table-wrap">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>#</th>
-                      <th>规则</th>
-                      <th>端点</th>
-                      <th>状态</th>
-                      <th>排序</th>
-                    </tr>
-                  </thead>
-                  <tbody>
+              <Box
+                border="all"
+                radius="md"
+                surface="card"
+                overflow="hidden"
+                layout={{ flex: 1, minHeight: 0 }}
+              >
+                <Stack direction="col" layout={{ width: "100%", height: "100%" }}>
+                  <Stack
+                    direction="row"
+                    gap={8}
+                    align="center"
+                    layout={{ px: 10, py: 7, surface: "muted", border: "bottom" }}
+                  >
+                    <Text variant="caption" tone="muted" weight="semibold" layout={{ width: 28 }}>#</Text>
+                    <Text variant="caption" tone="muted" weight="semibold" layout={{ flex: 1, minWidth: 0 }}>规则</Text>
+                    <Text variant="caption" tone="muted" weight="semibold" layout={{ width: 200 }}>端点</Text>
+                    <Text variant="caption" tone="muted" weight="semibold" layout={{ width: 84 }}>状态</Text>
+                    <Text variant="caption" tone="muted" weight="semibold" layout={{ width: 168 }}>操作</Text>
+                  </Stack>
+                  <ScrollArea axis="y" layout={{ flex: 1, minHeight: 0 }}>
                     {activeGroup.reconciledMembers.length === 0 ? (
-                      <tr>
-                        <td colSpan={5} className="tunnel-squads__empty-cell">尚未加入任何规则</td>
-                      </tr>
-                    ) : activeGroup.reconciledMembers.map((member, index) => (
-                      <tr key={member.ruleId}>
-                        <td className="tunnel-squads__index">{index + 1}</td>
-                        <td>{member.snapshot.label || member.ruleId}</td>
-                        <td className="tunnel-squads__endpoint">{formatEndpoint(member)}</td>
-                        <td className={`tunnel-squads__state${member.exists ? "" : " tunnel-squads__missing"}`}>
-                          {describeMemberState(member)}
-                        </td>
-                        <td>
-                          <div className="tunnel-squads__row-actions">
-                            <button
-                              type="button"
-                              disabled={index === 0 || isBusy}
-                              onClick={() => handleMove(member, -1)}
-                            >
-                              上移
-                            </button>
-                            <button
-                              type="button"
-                              disabled={index === activeGroup.reconciledMembers.length - 1 || isBusy}
-                              onClick={() => handleMove(member, 1)}
-                            >
-                              下移
-                            </button>
-                            <button type="button" disabled={isBusy} onClick={() => handleRemove(member)}>
-                              移除
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                      <Box layout={{ p: 16 }}>
+                        <Text variant="caption" tone="muted">尚未加入任何规则</Text>
+                      </Box>
+                    ) : (
+                      <Stack direction="col" layout={{ width: "100%" }}>
+                        {activeGroup.reconciledMembers.map((member, index) => (
+                          <Stack
+                            key={member.ruleId}
+                            direction="row"
+                            gap={8}
+                            align="center"
+                            layout={{
+                              px: 10,
+                              py: 7,
+                              border: index < activeGroup.reconciledMembers.length - 1 ? "bottom" : "none",
+                            }}
+                          >
+                            <Text variant="caption" tone="muted" tabularNumbers layout={{ width: 28 }}>
+                              {index + 1}
+                            </Text>
+                            <Text truncate layout={{ flex: 1, minWidth: 0 }}>
+                              {member.snapshot.label || member.ruleId}
+                            </Text>
+                            <Text variant="mono" size="sm" tabularNumbers truncate layout={{ width: 200 }}>
+                              {formatEndpoint(member)}
+                            </Text>
+                            <Box layout={{ width: 84 }}>
+                              <Badge size="xs" variant="soft" tone={statusTone(member)}>
+                                {describeMemberState(member)}
+                              </Badge>
+                            </Box>
+                            <Stack direction="row" gap={4} align="center" layout={{ width: 168 }}>
+                              <Button
+                                size="xs"
+                                variant="outline"
+                                disabled={index === 0 || isBusy}
+                                onClick={() => handleMove(member, -1)}
+                              >
+                                上移
+                              </Button>
+                              <Button
+                                size="xs"
+                                variant="outline"
+                                disabled={index === activeGroup.reconciledMembers.length - 1 || isBusy}
+                                onClick={() => handleMove(member, 1)}
+                              >
+                                下移
+                              </Button>
+                              <Button
+                                size="xs"
+                                variant="outline"
+                                disabled={isBusy}
+                                onClick={() => handleRemove(member)}
+                              >
+                                移除
+                              </Button>
+                            </Stack>
+                          </Stack>
+                        ))}
+                      </Stack>
+                    )}
+                  </ScrollArea>
+                </Stack>
+              </Box>
             </>
           )}
 
           {lastSummary && (
-            <footer className="tunnel-squads__footer">
+            <Text variant="caption" tone="muted">
               最近执行：[{lastSummary.groupName}] {lastSummary.action.toUpperCase()} · {lastSummary.status}
               （成功 {lastSummary.succeededIds.length}，跳过 {lastSummary.skippedIds.length}，失败 {lastSummary.failed.length}）
-            </footer>
+            </Text>
           )}
-        </main>
-      </div>
+        </Stack>
+      </Stack>
     );
   };
 }

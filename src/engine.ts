@@ -32,11 +32,24 @@ export interface GroupMember {
   snapshot: RuleSnapshot;
 }
 
+export interface GroupExecutionPolicy {
+  concurrency?: number;
+  confirmDestructiveStop?: boolean;
+  reverseStopOrder?: boolean;
+}
+
+export interface ResolvedExecutionPolicy {
+  concurrency: number;
+  confirmDestructiveStop: boolean;
+  reverseStopOrder: boolean;
+}
+
 export interface TunnelGroup {
   id: string;
   name: string;
   order: number;
   members: GroupMember[];
+  policy?: GroupExecutionPolicy;
 }
 
 export interface GroupsStorageState {
@@ -57,6 +70,8 @@ export interface ReconciledGroup extends TunnelGroup {
   runningCount: number;
   totalExistingCount: number;
   missingCount: number;
+  effectivePolicy: ResolvedExecutionPolicy;
+  hasCustomPolicy: boolean;
 }
 
 export interface BatchFailureItem {
@@ -89,6 +104,11 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+function truncateText(text: string, maxChars: number): string {
+  const chars = Array.from(text);
+  return chars.length <= maxChars ? text : chars.slice(0, maxChars).join("");
+}
+
 export class PortForwardGroupEngine {
   private phases = new Map<string, GroupRunPhase>();
   private listeners = new Set<() => void>();
@@ -110,6 +130,10 @@ export class PortForwardGroupEngine {
     for (const listener of this.listeners) {
       listener();
     }
+  }
+
+  notifyChange(): void {
+    this.emitChange();
   }
 
   getPhase(groupId: string): GroupRunPhase {
@@ -195,6 +219,71 @@ export class PortForwardGroupEngine {
     await this.saveState(state);
   }
 
+  private normalizePolicy(policy: GroupExecutionPolicy | undefined): GroupExecutionPolicy | undefined {
+    if (!policy) return undefined;
+    const normalized: GroupExecutionPolicy = {};
+    if (policy.concurrency !== undefined) {
+      normalized.concurrency = this.normalizeConcurrency(policy.concurrency);
+    }
+    if (policy.confirmDestructiveStop !== undefined) {
+      normalized.confirmDestructiveStop = policy.confirmDestructiveStop;
+    }
+    if (policy.reverseStopOrder !== undefined) {
+      normalized.reverseStopOrder = policy.reverseStopOrder;
+    }
+    return Object.keys(normalized).length > 0 ? normalized : undefined;
+  }
+
+  private resolvePolicy(
+    policy: GroupExecutionPolicy | undefined,
+    defaults: ResolvedExecutionPolicy,
+  ): ResolvedExecutionPolicy {
+    const normalized = this.normalizePolicy(policy);
+    return {
+      concurrency: normalized?.concurrency ?? defaults.concurrency,
+      confirmDestructiveStop: normalized?.confirmDestructiveStop ?? defaults.confirmDestructiveStop,
+      reverseStopOrder: normalized?.reverseStopOrder ?? defaults.reverseStopOrder,
+    };
+  }
+
+  async getDefaultPolicy(): Promise<ResolvedExecutionPolicy> {
+    const [rawConcurrency, confirmStop, reverseStopOrder] = await Promise.all([
+      this.context.settings.get<number>(SETTING_CONCURRENCY),
+      this.context.settings.get<boolean>(SETTING_CONFIRM_DESTRUCTIVE_STOP),
+      this.context.settings.get<boolean>(SETTING_REVERSE_STOP_ORDER),
+    ]);
+    return {
+      concurrency: this.normalizeConcurrency(rawConcurrency),
+      confirmDestructiveStop: confirmStop ?? true,
+      reverseStopOrder: reverseStopOrder ?? true,
+    };
+  }
+
+  async updateGroupPolicy(groupId: string, patch: GroupExecutionPolicy): Promise<void> {
+    const state = await this.loadState();
+    const target = state.groups.find((group) => group.id === groupId);
+    if (!target) {
+      throw new Error(`未找到分组: ${groupId}`);
+    }
+    const next = this.normalizePolicy({ ...target.policy, ...patch });
+    if (next) {
+      target.policy = next;
+    } else {
+      delete target.policy;
+    }
+    await this.saveState(state);
+  }
+
+  async resetGroupPolicy(groupId: string): Promise<void> {
+    const state = await this.loadState();
+    const target = state.groups.find((group) => group.id === groupId);
+    if (!target) {
+      throw new Error(`未找到分组: ${groupId}`);
+    }
+    delete target.policy;
+    await this.saveState(state);
+  }
+
   async addMember(groupId: string, ruleId: string): Promise<void> {
     const state = await this.loadState();
     const group = state.groups.find((candidate) => candidate.id === groupId);
@@ -275,10 +364,12 @@ export class PortForwardGroupEngine {
   async listReconciledGroups(): Promise<{
     groups: ReconciledGroup[];
     allHostRules: PortForwardRuleSummary[];
+    defaultPolicy: ResolvedExecutionPolicy;
   }> {
-    const [state, listResult] = await Promise.all([
+    const [state, listResult, defaultPolicy] = await Promise.all([
       this.loadState(),
       this.portForward.list(),
+      this.getDefaultPolicy(),
     ]);
     const allHostRules = listResult.rules;
     const ruleMap = new Map(allHostRules.map((rule) => [rule.id, rule]));
@@ -319,16 +410,20 @@ export class PortForwardGroupEngine {
         };
       });
 
+      const normalizedPolicy = this.normalizePolicy(group.policy);
       return {
         ...group,
+        policy: normalizedPolicy,
         reconciledMembers,
         runningCount,
         totalExistingCount,
         missingCount,
+        effectivePolicy: this.resolvePolicy(normalizedPolicy, defaultPolicy),
+        hasCustomPolicy: normalizedPolicy !== undefined,
       };
     });
 
-    return { groups, allHostRules };
+    return { groups, allHostRules, defaultPolicy };
   }
 
   private async runWithPool(
@@ -402,14 +497,13 @@ export class PortForwardGroupEngine {
     }
 
     if (action === "stop") {
-      const confirmStop =
-        (await this.context.settings.get<boolean>(SETTING_CONFIRM_DESTRUCTIVE_STOP)) ?? true;
+      const confirmStop = group.effectivePolicy.confirmDestructiveStop;
       if (confirmStop && this.context.enabledFeatures.has(PLUGIN_HOST_INTERACTION_FEATURE)) {
         this.setPhase(groupId, { phase: "CONFIRMING", action });
         let confirmed = false;
         try {
           confirmed = await this.context.ui.confirm({
-            title: `停止分组「${group.name}」`,
+            title: truncateText(`停止分组「${group.name}」`, 128),
             message: "确定要停止该分组内正在运行的端口转发规则吗？",
             confirmLabel: "停止分组",
             cancelLabel: "取消",
@@ -467,10 +561,8 @@ export class PortForwardGroupEngine {
     }
 
     this.setPhase(groupId, { phase: "RUNNING", action });
-    const rawConcurrency = await this.context.settings.get<number>(SETTING_CONCURRENCY);
-    const concurrency = this.normalizeConcurrency(rawConcurrency);
-    const reverseStopOrder =
-      (await this.context.settings.get<boolean>(SETTING_REVERSE_STOP_ORDER)) ?? true;
+    const concurrency = group.effectivePolicy.concurrency;
+    const reverseStopOrder = group.effectivePolicy.reverseStopOrder;
 
     const executionQueue =
       action === "stop" && reverseStopOrder ? [...queue].reverse() : queue;

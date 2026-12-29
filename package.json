@@ -1,6 +1,6 @@
 {
   "name": "tunnel-squads",
-  "version": "0.1.6",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "description": "Netcatty plugin that groups port forwarding rules into squads for batch start and stop.",
@@ -21,15 +21,13 @@
   },
   "dependencies": {
     "@netcatty/plugin-sdk": "0.1.0-internal.1",
-    "react": "^19.2.1",
-    "react-dom": "^19.2.1"
+    "react": "^19.2.1"
   },
   "devDependencies": {
     "@netcatty/plugin-cli": "0.1.0-internal.1",
     "@netcatty/plugin-contract": "0.1.0-internal.1",
     "@types/node": "^22.0.0",
     "@types/react": "^19.0.0",
-    "@types/react-dom": "^19.0.0",
     "esbuild": "^0.24.0",
     "typescript": "^5.7.0",
     "vitest": "^2.1.0",
